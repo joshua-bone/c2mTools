@@ -8,9 +8,11 @@ import {
   type C2mLevelsetJsonV1,
 } from "../../src/c2g/c2gLevelsetJsonV1.js";
 import {
+  createC2gPathLookup,
   createMinimalC2gText,
   normalizeC2gRelativePath,
   parseC2gText,
+  resolveC2gMapPath,
 } from "../../src/c2g/c2gText.js";
 import type { OpenedDocumentSource, OpenedDocumentSourceEntry } from "./platform/types.js";
 
@@ -72,13 +74,6 @@ function sortCollectionEntries(
   entries: ReadonlyArray<OpenedDocumentSourceEntry>,
 ): OpenedDocumentSourceEntry[] {
   return [...entries].sort((left, right) => left.relativePath.localeCompare(right.relativePath));
-}
-
-function resolveC2gMapPath(c2gFileName: string, relativePath: string): string {
-  const normalizedPath = normalizeC2gRelativePath(relativePath);
-  const slashIndex = c2gFileName.lastIndexOf("/");
-  if (slashIndex < 0) return normalizedPath;
-  return normalizeC2gRelativePath(`${c2gFileName.slice(0, slashIndex)}/${normalizedPath}`);
 }
 
 function decodeC2mEntry(entry: OpenedDocumentSourceEntry, globalWarnings: string[]) {
@@ -184,33 +179,37 @@ function buildLevelsetFromEntries(
   const c2g = parseC2gText(c2gText);
   const setName = c2g.gameName?.trim() || normalizeSourceName(collectionName);
   const entriesByPath = new Map(c2mEntries.map((entry) => [entry.relativePath, entry] as const));
+  const lookup = createC2gPathLookup(entriesByPath.keys());
   const referencedPaths = new Set<string>();
   const levels = [];
 
   for (const c2gEntry of c2g.entries) {
     const relativePath = resolveC2gMapPath(c2gFileName, c2gEntry.relativePath);
-    referencedPaths.add(relativePath);
-    const entry = entriesByPath.get(relativePath);
-    if (!entry) {
+    const matches = lookup(relativePath);
+    if (matches.length === 0) {
       warnings.push(`C2G references missing level: ${relativePath}`);
       continue;
     }
-    levels.push(decodeC2mEntry(entry, warnings));
-  }
-
-  const unreferencedEntries = sortCollectionEntries(
-    c2mEntries.filter((entry) => !referencedPaths.has(entry.relativePath)),
-  );
-  for (const entry of unreferencedEntries) {
-    warnings.push(
-      `Level not referenced by ${c2gFileName}; appended after referenced levels: ${entry.relativePath}`,
-    );
+    if (matches.length > 1) {
+      warnings.push(`Ambiguous C2G map path ${relativePath} matches ${matches.join(", ")}.`);
+      continue;
+    }
+    const entry = entriesByPath.get(matches[0]!)!;
+    referencedPaths.add(entry.relativePath);
     levels.push(decodeC2mEntry(entry, warnings));
   }
 
   if (levels.length <= 0) {
-    throw new Error("The opened set did not contain any loadable .c2m levels.");
+    throw new Error(
+      [`${c2gFileName} did not reference any loadable .c2m levels.`, ...warnings].join("\n"),
+    );
   }
+  const unlistedLevelFiles = c2mEntries
+    .filter((entry) => !referencedPaths.has(entry.relativePath))
+    .map((entry) => ({
+      relativePath: entry.relativePath,
+      dataBase64: Buffer.from(entry.bytes).toString("base64"),
+    }));
 
   return {
     levelset: {
@@ -218,6 +217,7 @@ function buildLevelsetFromEntries(
       setName,
       c2gFileName,
       levels,
+      ...(unlistedLevelFiles.length > 0 ? { unlistedLevelFiles } : {}),
       c2g,
     },
     fileName: collectionName,

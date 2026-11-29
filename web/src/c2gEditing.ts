@@ -1,6 +1,11 @@
 import type { C2mLevelsetJsonV1 } from "../../src/c2g/c2gLevelsetJsonV1.js";
 import { clampSelectedLevelIndex } from "../../src/c2g/c2gLevelsetJsonV1.js";
-import { normalizeC2gRelativePath, parseC2gText } from "../../src/c2g/c2gText.js";
+import {
+  createC2gPathLookup,
+  normalizeC2gRelativePath,
+  parseC2gText,
+  resolveC2gMapPath,
+} from "../../src/c2g/c2gText.js";
 
 type AppliedRawC2gResult = Readonly<{
   levelset: C2mLevelsetJsonV1;
@@ -38,7 +43,18 @@ export function applyRawC2gTextToLevelset(
     return normalizedPath;
   });
 
-  const nextPaths = parsed.entries.map((entry) => normalizeC2gRelativePath(entry.relativePath));
+  const lookup = createC2gPathLookup([
+    ...currentPaths,
+    ...(levelset.unlistedLevelFiles ?? []).map((file) => file.relativePath),
+  ]);
+  const nextPaths = parsed.entries.map((entry) => {
+    const path = resolveC2gMapPath(levelset.c2gFileName, entry.relativePath);
+    const matches = lookup(path);
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous C2G map path ${path} matches ${formatPathList(matches)}.`);
+    }
+    return matches[0] ?? path;
+  });
   if (nextPaths.length !== currentLevels.length) {
     throw new Error(
       `C2G map list must reference all ${currentLevels.length} current levels exactly once.`,

@@ -26,10 +26,16 @@ function createGeneratedRelativePath(
   index: number,
   levelCount: number,
   title: string | null | undefined,
+  reservedPaths?: ReadonlySet<string>,
 ): string {
   const digits = Math.max(1, String(Math.max(levelCount, 1)).length);
   const prefix = String(index + 1).padStart(digits, "0");
-  return `${prefix}_${slugifyLevelTitle(title)}.c2m`;
+  const stem = `${prefix}_${slugifyLevelTitle(title)}`;
+  let path = `${stem}.c2m`;
+  for (let suffix = 2; reservedPaths?.has(path); suffix += 1) {
+    path = `${stem}_${suffix}.c2m`;
+  }
+  return path;
 }
 
 function updateEntryRelativePath(
@@ -45,11 +51,22 @@ function updateEntryRelativePath(
 }
 
 export function resequenceGeneratedLevelEntries(levelset: C2mLevelsetJsonV1): C2mLevelsetJsonV1 {
+  const reservedPaths = new Set([
+    ...levelset.levels
+      .filter((entry) => entry.source === "existing")
+      .map((entry) => entry.relativePath.toLowerCase()),
+    ...(levelset.unlistedLevelFiles ?? []).map((file) => file.relativePath.toLowerCase()),
+  ]);
   const levels = levelset.levels.map((entry, index) =>
     entry.source === "generated"
       ? updateEntryRelativePath(
           entry,
-          createGeneratedRelativePath(index, levelset.levels.length, entry.doc.title),
+          createGeneratedRelativePath(
+            index,
+            levelset.levels.length,
+            entry.doc.title,
+            reservedPaths,
+          ),
         )
       : entry,
   );

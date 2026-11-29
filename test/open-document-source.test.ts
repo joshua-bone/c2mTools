@@ -1,10 +1,16 @@
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
 import { encodeC2mFromJsonV1 } from "../src/c2m/c2mJsonV1.js";
 import { createMinimalC2gText } from "../src/c2g/c2gText.js";
+import {
+  parseC2mLevelsetJsonV1,
+  stringifyC2mLevelsetJsonV1,
+} from "../src/c2g/c2gLevelsetJsonV1.js";
+import { applyRawC2gTextToLevelset } from "../web/src/c2gEditing.js";
 import { createEmptyC2mDoc } from "../web/src/editor/createEmptyC2mDoc.js";
 import { loadLevelsetFromOpenedDocumentSource } from "../web/src/openDocumentSource.js";
+import { buildSavedLevelsetArchive } from "../web/src/saveLevelset.js";
 
 const textEncoder = new TextEncoder();
 
@@ -132,6 +138,61 @@ describe("open document source", () => {
     expect(loaded.warnings).toEqual([]);
   });
 
+  it("keeps mixed-case map references in order and unlisted files outside the saved manifest", () => {
+    const rawText = 'game "Pack"\n; intro\nmusic "theme" map "maps\\\\Two.c2m"\nmap "../one.c2m"\n';
+    const extra = encodeLevel("Spare");
+    const loaded = loadLevelsetFromOpenedDocumentSource({
+      kind: "file",
+      name: "pack.zip",
+      bytes: zipSync({
+        "pack/set.c2g": textEncoder.encode(rawText),
+        "pack/MAPS/Two.C2M": encodeLevel("Two"),
+        "one.c2m": encodeLevel("One"),
+        "spare.c2m": extra,
+      }),
+    });
+    const expectedPaths = ["pack/MAPS/Two.C2M", "one.c2m"];
+    expect(loaded.warnings).toEqual([]);
+    expect(loaded.levelset.levels.map((level) => level.relativePath)).toEqual(expectedPaths);
+
+    const restored = parseC2mLevelsetJsonV1(
+      JSON.parse(stringifyC2mLevelsetJsonV1(loaded.levelset)),
+    );
+    const edited = applyRawC2gTextToLevelset(restored, rawText, 1);
+    expect(edited.selectedLevelIndex).toBe(1);
+    const saved = buildSavedLevelsetArchive(edited.levelset);
+    expect(saved.c2gText).toBe(rawText.replace("maps\\\\Two.c2m", "MAPS/Two.C2M"));
+    expect(unzipSync(saved.bytes)["spare.c2m"]).toEqual(Uint8Array.from(extra));
+    const reopened = loadLevelsetFromOpenedDocumentSource({
+      kind: "file",
+      name: "pack.zip",
+      bytes: saved.bytes,
+    });
+    expect(reopened.warnings).toEqual([]);
+    expect(reopened.levelset.levels.map((level) => level.relativePath)).toEqual(expectedPaths);
+  });
+
+  it("prefers exact matches and reports ambiguous or missing references", () => {
+    const loaded = loadLevelsetFromOpenedDocumentSource({
+      kind: "collection",
+      name: "Case variants",
+      entries: [
+        {
+          relativePath: "set.c2g",
+          bytes: textEncoder.encode(
+            createMinimalC2gText("Case variants", ["MAP.c2m", "Map.c2m", "missing.c2m"]),
+          ),
+        },
+        { relativePath: "map.c2m", bytes: encodeLevel("Lowercase") },
+        { relativePath: "MAP.c2m", bytes: encodeLevel("Uppercase") },
+      ],
+    });
+    expect(loaded.levelset.levels.map((level) => level.doc.title)).toEqual(["Uppercase"]);
+    expect(loaded.warnings).toHaveLength(2);
+    expect(loaded.warnings[0]).toMatch(/Ambiguous C2G map path Map\.c2m/);
+    expect(loaded.warnings[1]).toBe("C2G references missing level: missing.c2m");
+  });
+
   it("uses the first .c2g when multiple are present", () => {
     const zipBytes = zipSync({
       "pack/a.c2g": textEncoder.encode('game "Alpha"\nmap "levels/one.c2m"\n'),
@@ -148,7 +209,7 @@ describe("open document source", () => {
 
     expect(loaded.levelset.setName).toBe("Alpha");
     expect(loaded.levelset.c2gFileName).toBe("a.c2g");
-    expect(loaded.levelset.levels.map((level) => level.doc.title)).toEqual(["One", "Two"]);
+    expect(loaded.levelset.levels.map((level) => level.doc.title)).toEqual(["One"]);
     expect(loaded.warnings).toContain("Multiple .c2g files found; using a.c2g.");
   });
 });

@@ -75,6 +75,18 @@ describe("levelset editing", () => {
     ]);
   });
 
+  it("keeps generated filenames distinct from unlisted files when adding a level", () => {
+    const levelset = createSingleLevelset(createEmptyC2mDoc(), { source: "existing" });
+    const next = addLevelAfterSelection(
+      {
+        ...levelset,
+        unlistedLevelFiles: [{ relativePath: "2_LEVEL_2.C2M", dataBase64: "" }],
+      },
+      0,
+    );
+    expect(next.levelset.levels[1]?.relativePath).toBe("2_level_2_2.c2m");
+  });
+
   it("deletes a level and keeps selection on the nearest surviving level", () => {
     const base = createSingleLevelset(
       {

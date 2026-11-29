@@ -37,17 +37,26 @@ function normalizeC2gFileName(value: string | null | undefined): string {
 }
 
 export function buildSavedLevelsetArchive(levelset: C2mLevelsetJsonV1): SavedLevelsetArchive {
+  const c2gFileName = normalizeC2gFileName(levelset.c2gFileName);
   const rewrittenC2g = rewriteC2gTextDocument(levelset.c2g, {
     gameName: levelset.setName,
+    c2gFileName,
     entryRelativePaths: levelset.levels.map((level) => level.relativePath),
+    unlistedRelativePaths: (levelset.unlistedLevelFiles ?? []).map((file) => file.relativePath),
   });
   const c2gText = serializeC2gText(rewrittenC2g);
   const archiveEntries: Record<string, Uint8Array> = {
-    [normalizeC2gFileName(levelset.c2gFileName)]: new TextEncoder().encode(c2gText),
+    [c2gFileName]: new TextEncoder().encode(c2gText),
   };
 
   for (const level of levelset.levels) {
     archiveEntries[level.relativePath] = encodeC2mFromJsonV1(level.doc);
+  }
+  for (const file of levelset.unlistedLevelFiles ?? []) {
+    if (Object.hasOwn(archiveEntries, file.relativePath)) {
+      throw new Error(`Cannot save over an unlisted level file: ${file.relativePath}`);
+    }
+    archiveEntries[file.relativePath] = Buffer.from(file.dataBase64, "base64");
   }
 
   return {

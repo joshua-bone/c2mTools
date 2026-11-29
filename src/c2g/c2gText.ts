@@ -242,6 +242,35 @@ export function normalizeC2gRelativePath(value: string): string {
   return normalized.replace(/^(\.\/)+/, "");
 }
 
+/** Prefer an exact path, then return all candidates that differ only in case. */
+export function createC2gPathLookup(paths: Iterable<string>) {
+  const exactPaths = new Set(paths);
+  const pathsByLowerCase = new Map<string, string[]>();
+  for (const path of exactPaths) {
+    const key = path.toLowerCase();
+    const bucket = pathsByLowerCase.get(key);
+    if (bucket) bucket.push(path);
+    else pathsByLowerCase.set(key, [path]);
+  }
+  return (path: string): readonly string[] =>
+    exactPaths.has(path) ? [path] : (pathsByLowerCase.get(path.toLowerCase()) ?? []);
+}
+
+export function resolveC2gMapPath(c2gFileName: string, relativePath: string): string {
+  const path = normalizeC2gRelativePath(relativePath);
+  const slash = c2gFileName.lastIndexOf("/");
+  return slash < 0 ? path : normalizeC2gRelativePath(c2gFileName.slice(0, slash + 1) + path);
+}
+
+/** Express a collection-relative level filename relative to its manifest. */
+function getC2gMapPath(c2gFileName: string, levelPath: string): string {
+  const directory = c2gFileName.split("/").slice(0, -1);
+  const parts = normalizeC2gRelativePath(levelPath).split("/");
+  let common = 0;
+  while (common < directory.length && directory[common] === parts[common]) common += 1;
+  return [...directory.slice(common).map(() => ".."), ...parts.slice(common)].join("/");
+}
+
 export function createMinimalC2gText(
   gameName: string,
   relativePaths: ReadonlyArray<string>,
@@ -323,21 +352,31 @@ export function rewriteC2gTextDocument(
   doc: C2gTextDocument,
   options: Readonly<{
     gameName: string;
+    c2gFileName?: string;
     entryRelativePaths: ReadonlyArray<string>;
+    unlistedRelativePaths?: ReadonlyArray<string>;
   }>,
 ): C2gTextDocument {
   const lineEnding = doc.lineEnding;
+  const c2gFileName = options.c2gFileName ?? "";
+  const normalizedPaths = options.entryRelativePaths.map(normalizeC2gRelativePath);
+  const lookup = createC2gPathLookup([
+    ...normalizedPaths,
+    ...(options.unlistedRelativePaths ?? []),
+  ]);
   const existingEntriesByPath = new Map<string, C2gEntryBlock[]>();
   for (const entry of doc.entries) {
-    const normalizedPath = normalizeC2gRelativePath(entry.relativePath);
-    const bucket = existingEntriesByPath.get(normalizedPath);
+    const matches = lookup(resolveC2gMapPath(c2gFileName, entry.relativePath));
+    if (matches.length !== 1) continue;
+    const path = matches[0]!;
+    const bucket = existingEntriesByPath.get(path);
     if (bucket) bucket.push(entry);
-    else existingEntriesByPath.set(normalizedPath, [entry]);
+    else existingEntriesByPath.set(path, [entry]);
   }
 
-  const nextEntries = options.entryRelativePaths.map((relativePath) => {
-    const normalizedPath = normalizeC2gRelativePath(relativePath);
-    const existingEntry = existingEntriesByPath.get(normalizedPath)?.shift();
+  const nextEntries = normalizedPaths.map((levelPath) => {
+    const normalizedPath = getC2gMapPath(c2gFileName, levelPath);
+    const existingEntry = existingEntriesByPath.get(levelPath)?.shift();
     if (!existingEntry) {
       return createEntrySegment(normalizedPath, lineEnding);
     }

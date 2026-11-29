@@ -27,6 +27,7 @@ export type C2mLevelsetJsonV1 = Readonly<{
   setName: string;
   c2gFileName: string;
   levels: ReadonlyArray<C2mLevelsetLevelEntry>;
+  unlistedLevelFiles?: ReadonlyArray<Readonly<{ relativePath: string; dataBase64: string }>>;
   c2g: C2gTextDocument;
 }>;
 
@@ -188,11 +189,30 @@ export function parseC2mLevelsetJsonV1(input: unknown): C2mLevelsetJsonV1 {
     } satisfies C2mLevelsetLevelEntry;
   });
 
+  const unlisted = input.unlistedLevelFiles;
+  if (unlisted !== undefined && !Array.isArray(unlisted)) {
+    throw new Error("Invalid levelset unlistedLevelFiles");
+  }
+  const unlistedLevelFiles = unlisted?.map((file: unknown) => {
+    if (
+      !isRecord(file) ||
+      typeof file.relativePath !== "string" ||
+      typeof file.dataBase64 !== "string"
+    ) {
+      throw new Error("Invalid unlisted level file");
+    }
+    return {
+      relativePath: normalizeC2gRelativePath(file.relativePath),
+      dataBase64: file.dataBase64,
+    };
+  });
+
   return {
     schema: C2M_LEVELSET_JSON_V1_SCHEMA,
     setName: normalizeSetName(input.setName),
     c2gFileName: input.c2gFileName.trim() || DEFAULT_C2G_FILE_NAME,
     levels,
+    ...(unlistedLevelFiles?.length ? { unlistedLevelFiles } : {}),
     c2g: parseC2gTextDocument(input.c2g),
   };
 }
@@ -212,6 +232,7 @@ export function stringifyC2mLevelsetJsonV1(levelset: C2mLevelsetJsonV1): string 
           ...(level.warnings && level.warnings.length > 0 ? { warnings: [...level.warnings] } : {}),
           source: level.source,
         })),
+        unlistedLevelFiles: levelset.unlistedLevelFiles,
         c2g: {
           rawText: serializeC2gText(levelset.c2g),
         },
