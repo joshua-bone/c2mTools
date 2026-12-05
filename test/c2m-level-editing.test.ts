@@ -24,6 +24,8 @@ import {
   transformC2mClipboard,
 } from "../web/src/editor/levelEditing.js";
 import type { MapJson, TileSpecJson } from "../src/c2m/mapCodec.js";
+import { decodeMapBytesToJson, encodeMapJsonToBytes } from "../src/c2m/mapCodec.js";
+import { getPaletteSections } from "../web/src/paletteSections.js";
 
 function createMap(width = 10, height = 10): MapJson {
   return createEmptyC2mDoc({ width, height }).map!;
@@ -367,6 +369,39 @@ describe("c2m level editing", () => {
       tile: "THINWALL_CANOPY",
       thinWallCanopy: { walls: ["N", "E"], canopy: false },
       lower: "FLOOR",
+    });
+  });
+
+  it.each(["FLOOR", "STEEL_WALL"])("stacks directional wire tunnels on %s", (terrain) => {
+    let map = withTile(
+      createMap(),
+      { x: 0, y: 0 },
+      {
+        tile: "BLUE_KEY",
+        lower: { tile: terrain, modifiers: [{ kind: "WIRES", wires: ["E"], tunnels: [] }] },
+      },
+    );
+    const directions = ["S", "W", "N", "E"] as const;
+    for (const direction of directions) {
+      const brush = getPaletteSections({ query: "wire tunnel", globalDirection: direction })
+        .flatMap((section) => section.tiles)
+        .find((entry) => entry.key === "WIRE_TUNNEL")!.tile;
+      map = paintMapCells(map, [0], brush);
+      expect(paintMapCells(map, [0], brush)).toBe(map);
+      if (direction === "S") {
+        expect(map.tiles[0]).toEqual({
+          tile: "BLUE_KEY",
+          lower: {
+            tile: terrain,
+            modifiers: [{ kind: "WIRES", wires: ["E", "S"], tunnels: ["S"] }],
+          },
+        });
+      }
+    }
+    const all = ["N", "E", "S", "W"];
+    expect(decodeMapBytesToJson(encodeMapJsonToBytes(map)).tiles[0]).toEqual({
+      tile: "BLUE_KEY",
+      lower: { tile: terrain, modifiers: [{ kind: "WIRES", wires: all, tunnels: all }] },
     });
   });
 

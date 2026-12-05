@@ -22,6 +22,7 @@ import {
   resolveRequiredWireDirections,
   resolveWireableDirections,
   setTileModifier,
+  tileSupportsModifierKind,
 } from "./cellInspector.js";
 import { transformTileSpec, type LevelTransformKind } from "../../../src/c2m/levelTransform.js";
 
@@ -134,6 +135,25 @@ function mergeThinWalls(currentTile: TileSpecJson, brush: TileSpecJson): TileSpe
   });
 }
 
+function mergeWireTunnels(cell: TileSpecJson, brush: TileSpecJson): TileSpecJson | null {
+  if (typeof brush === "string" || brush.tile !== "FLOOR") return null;
+  const incoming = getTileModifier(brush, "WIRES");
+  if (!incoming?.tunnels.length) return null;
+
+  const layers = flattenCellLayers(cell);
+  if (!tileSupportsModifierKind(layers.terrain, "WIRES")) return null;
+  const existing = getTileModifier(layers.terrain, "WIRES");
+  const tunnels = sortDirs([...(existing?.tunnels ?? []), ...incoming.tunnels]);
+  return buildCellFromLayers({
+    ...layers,
+    terrain: setTileModifier(layers.terrain, "WIRES", {
+      kind: "WIRES",
+      wires: sortDirs([...(existing?.wires ?? []), ...incoming.wires, ...tunnels]),
+      tunnels,
+    }),
+  });
+}
+
 function replaceTileAtIndex(
   map: MapJson,
   index: number,
@@ -195,7 +215,7 @@ function applyBrushToTile(tile: TileSpecJson, brush: TileSpecJson): BrushApplica
     };
   }
 
-  const nextTile = replaceCellForBrush(tile, brush);
+  const nextTile = mergeWireTunnels(tile, brush) ?? replaceCellForBrush(tile, brush);
   return {
     tile: nextTile,
     changed: !tilesEqual(tile, nextTile),
