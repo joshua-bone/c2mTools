@@ -158,6 +158,7 @@ import {
 import { buildNotccLevelUrl } from "./editor/notcc";
 import { createDefaultBrushTileSpec } from "./editor/renderPreview";
 import {
+  cyclesBrushVariant,
   rotateBrushSpec,
   rotateDir,
   tileSpecKey,
@@ -2662,16 +2663,7 @@ export default function App() {
 
   const rotateBrushForGlobalDirection = useCallback(
     (brush: TileSpecJson, direction: BrushCycleDirection): TileSpecJson => {
-      const tile = toTileSpecObj(brush);
-      const logicModifier = getTileModifier(tile, "LOGIC");
-      if (
-        tile.tile === "CUSTOM_WALL" ||
-        tile.tile === "CUSTOM_FLOOR" ||
-        tile.tile === "LETTER_TILE" ||
-        (logicModifier?.kind === "LOGIC" && logicModifier.gate === "COUNTER")
-      ) {
-        return brush;
-      }
+      if (cyclesBrushVariant(brush)) return brush;
       return rotateBrushSpec(brush, direction) ?? brush;
     },
     [],
@@ -2693,11 +2685,7 @@ export default function App() {
       const currentTile = toTileSpecObj(currentBrush);
       const logicModifier = getTileModifier(currentTile, "LOGIC");
 
-      if (
-        currentTile.tile === "CUSTOM_WALL" ||
-        currentTile.tile === "LETTER_TILE" ||
-        (logicModifier?.kind === "LOGIC" && logicModifier.gate === "COUNTER")
-      ) {
+      if (cyclesBrushVariant(currentBrush)) {
         const nextBrush = rotateBrushSpec(currentBrush, direction);
         if (!nextBrush) return;
         if (logicModifier?.kind === "LOGIC" && logicModifier.gate === "COUNTER") {

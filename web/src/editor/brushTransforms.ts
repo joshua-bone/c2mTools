@@ -34,6 +34,19 @@ function toTileSpecObj(spec: TileSpecJson): TileSpecObjJson {
   return typeof spec === "string" ? { tile: spec } : spec;
 }
 
+function isCustomTerrain(tile: TileSpecObjJson): boolean {
+  return tile.tile === "CUSTOM_FLOOR" || tile.tile === "CUSTOM_WALL";
+}
+
+export function cyclesBrushVariant(brush: TileSpecJson): boolean {
+  const tile = toTileSpecObj(brush);
+  return (
+    isCustomTerrain(tile) ||
+    tile.tile === "LETTER_TILE" ||
+    !!tile.modifiers?.some((m) => m.kind === "LOGIC" && m.gate === "COUNTER")
+  );
+}
+
 export function rotateDir(dir: Dir, direction: BrushCycleDirection): Dir {
   const index = DIR_ORDER.indexOf(dir);
   const offset = direction === "clockwise" ? 1 : -1;
@@ -261,6 +274,13 @@ export function rotateBrushSpec(
   if (tile.thinWallCanopy) changed = true;
   if (tile.directionalArrows) changed = true;
   if (tile.modifiers && tile.modifiers.length > 0) changed = true;
+  if (isCustomTerrain(tile) && !tile.modifiers?.some((m) => m.kind === "CUSTOM_STYLE")) {
+    nextTile.modifiers = [
+      ...(nextTile.modifiers ?? []),
+      { kind: "CUSTOM_STYLE", style: cycleCustomStyle("GREEN", direction) },
+    ];
+    changed = true;
+  }
 
   if (!changed) return null;
 

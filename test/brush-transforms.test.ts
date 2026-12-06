@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { rotateBrushSpec } from "../web/src/editor/brushTransforms.js";
+import { cyclesBrushVariant, rotateBrushSpec } from "../web/src/editor/brushTransforms.js";
+import type { TileSpecJson } from "../src/c2m/mapCodec.js";
 
 describe("brush transforms", () => {
   it("rotates mob-facing brushes", () => {
@@ -68,6 +69,24 @@ describe("brush transforms", () => {
       lower: "FLOOR",
     });
   });
+
+  it.each(["CUSTOM_WALL", "CUSTOM_FLOOR"])(
+    "cycles the selected %s color in both directions",
+    (tile) => {
+      for (const direction of ["clockwise", "counterclockwise"] as const) {
+        const styles =
+          direction === "clockwise"
+            ? ["PINK", "YELLOW", "BLUE", "GREEN"]
+            : ["BLUE", "YELLOW", "PINK", "GREEN"];
+        let brush: TileSpecJson = tile;
+        for (const style of styles) {
+          expect(cyclesBrushVariant(brush)).toBe(true);
+          brush = rotateBrushSpec(brush, direction)!;
+          expect(brush).toEqual({ tile, modifiers: [{ kind: "CUSTOM_STYLE", style }] });
+        }
+      }
+    },
+  );
 
   it("cycles custom wall colors and letter symbols", () => {
     expect(
