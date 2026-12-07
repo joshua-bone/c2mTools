@@ -16,6 +16,7 @@ export type C2mEditorEvent =
 
 export type C2mEditorHistory = Readonly<{
   baseDoc: C2mLevelsetJsonV1;
+  baseSelectedLevelIndex: number;
   events: ReadonlyArray<C2mEditorEvent>;
   cursor: number;
   doc: C2mLevelsetJsonV1;
@@ -48,18 +49,17 @@ function applyEditorEvent(
 }
 
 function replayEditorEvents(
-  baseDoc: C2mLevelsetJsonV1,
-  events: ReadonlyArray<C2mEditorEvent>,
+  history: C2mEditorHistory,
   cursor: number,
 ): Readonly<{
   doc: C2mLevelsetJsonV1;
   selectedLevelIndex: number;
 }> {
-  let doc = baseDoc;
-  let selectedLevelIndex = 0;
+  let doc = history.baseDoc;
+  let selectedLevelIndex = history.baseSelectedLevelIndex;
 
   for (let index = 0; index < cursor; index += 1) {
-    const event = events[index];
+    const event = history.events[index];
     if (!event) break;
     const nextState = applyEditorEvent(doc, selectedLevelIndex, event);
     doc = nextState.doc;
@@ -73,12 +73,14 @@ export function createEditorHistory(
   baseDoc: C2mLevelsetJsonV1,
   selectedLevelIndex = 0,
 ): C2mEditorHistory {
+  const baseSelectedLevelIndex = clampSelectedLevelIndex(baseDoc, selectedLevelIndex);
   return {
     baseDoc,
+    baseSelectedLevelIndex,
     events: [],
     cursor: 0,
     doc: baseDoc,
-    selectedLevelIndex: clampSelectedLevelIndex(baseDoc, selectedLevelIndex),
+    selectedLevelIndex: baseSelectedLevelIndex,
   };
 }
 
@@ -102,7 +104,7 @@ export function undoEditorHistory(state: C2mEditorHistory): C2mEditorHistory {
   if (state.cursor === 0) return state;
 
   const cursor = state.cursor - 1;
-  const nextState = replayEditorEvents(state.baseDoc, state.events, cursor);
+  const nextState = replayEditorEvents(state, cursor);
   return {
     ...state,
     cursor,
@@ -115,7 +117,7 @@ export function redoEditorHistory(state: C2mEditorHistory): C2mEditorHistory {
   if (state.cursor >= state.events.length) return state;
 
   const cursor = state.cursor + 1;
-  const nextState = replayEditorEvents(state.baseDoc, state.events, cursor);
+  const nextState = replayEditorEvents(state, cursor);
   return {
     ...state,
     cursor,
