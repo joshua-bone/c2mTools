@@ -1501,8 +1501,24 @@ export default function App() {
   });
 
   const paletteSections = useMemo(
-    () => getPaletteSections({ query: paletteQuery, globalDirection, logicCounterValue }),
-    [globalDirection, logicCounterValue, paletteQuery],
+    () =>
+      getPaletteSections({
+        query: paletteQuery,
+        globalDirection,
+        logicCounterValue,
+        assignedBrushes:
+          lastPaletteAssignmentTarget === "primary"
+            ? [primaryBrush, secondaryBrush]
+            : [secondaryBrush, primaryBrush],
+      }),
+    [
+      globalDirection,
+      lastPaletteAssignmentTarget,
+      logicCounterValue,
+      paletteQuery,
+      primaryBrush,
+      secondaryBrush,
+    ],
   );
   const editorLayoutStyle = useMemo(
     () =>
@@ -6001,11 +6017,11 @@ export default function App() {
               <div className="boardHelpText">
                 Left and right mouse buttons paint using the active palette slots. Hold `Alt` for a
                 temporary eyedropper. Use `,` and `.` to rotate the shared palette direction,
-                railroad pieces, and directional brushes, or cycle decorative wall colors, letter
-                symbols, and logic counters when those brushes are selected. Press `R` for the wire
-                tool. Middle mouse, `Cmd`/`Ctrl` plus drag, or dragging empty board space pans.
-                Arrow keys and `WASD` also move the camera. Mouse wheel zooms the board. Press `F5`
-                to test the current level in NotCC.
+                railroad pieces, and directional brushes, or cycle decorative floor and wall colors,
+                letter symbols, and logic counters when those brushes are selected. Press `R` for
+                the wire tool. Middle mouse, `Cmd`/`Ctrl` plus drag, or dragging empty board space
+                pans. Arrow keys and `WASD` also move the camera. Mouse wheel zooms the board. Press
+                `F5` to test the current level in NotCC.
               </div>
             </section>
           ) : null}

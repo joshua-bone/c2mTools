@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import { getPaletteSections } from "../web/src/paletteSections.js";
 
 describe("palette sections", () => {
+  it.each(["CUSTOM_FLOOR", "CUSTOM_WALL"])("keeps the rotated %s swatch paintable", (tile) => {
+    const blue = { tile, modifiers: [{ kind: "CUSTOM_STYLE", style: "BLUE" }] } as const;
+    const pink = { tile, modifiers: [{ kind: "CUSTOM_STYLE", style: "PINK" }] } as const;
+    const sections = getPaletteSections({ query: "blue", assignedBrushes: [blue, pink] });
+    const swatch = sections.flatMap((section) => section.tiles).find((entry) => entry.key === tile);
+    expect(swatch?.tile).toEqual(blue);
+    expect(swatch?.label).toContain("(blue)");
+  });
+
   it("groups the shared CC2 tile catalog into terrain, items, mobs, and overlays", () => {
     const sections = getPaletteSections({ query: "" });
 

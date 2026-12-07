@@ -3,7 +3,7 @@ import type { Dir, LogicGate, ModifierJson, TileSpecJson } from "../../src/c2m/m
 import { DIR_ORDER, rotateBrushSpec } from "./editor/brushTransforms.js";
 import { resolveRequiredWireDirections } from "./editor/cellInspector.js";
 import { createDefaultBrushTileSpec } from "./editor/renderPreview.js";
-import { describeTileSpec, formatTileDisplayName } from "./editor/tileDisplay.js";
+import { describeTileSpec, formatTileDisplayName, getTileSpecName } from "./editor/tileDisplay.js";
 
 type PaletteSectionKey = "terrain" | "item" | "mob" | "overlay";
 
@@ -30,6 +30,7 @@ type PaletteSectionsOptions = Readonly<{
   query: string;
   globalDirection?: Dir;
   logicCounterValue?: number;
+  assignedBrushes?: ReadonlyArray<TileSpecJson>;
 }>;
 
 const SECTION_ORDER: ReadonlyArray<PaletteSectionKey> = Object.freeze([
@@ -489,7 +490,18 @@ export function getPaletteSections(options: PaletteSectionsOptions): PaletteTile
   const counterValue = options.logicCounterValue ?? 0;
   const bySection = new Map<PaletteSectionKey, PaletteTileEntry[]>();
 
-  for (const entry of buildPaletteEntries(direction, counterValue)) {
+  for (const base of buildPaletteEntries(direction, counterValue)) {
+    let entry = base;
+    if (base.key === "CUSTOM_FLOOR" || base.key === "CUSTOM_WALL") {
+      const brush = options.assignedBrushes?.find((tile) => getTileSpecName(tile) === base.key);
+      const style =
+        typeof brush === "object" && brush.modifiers?.find((m) => m.kind === "CUSTOM_STYLE");
+      if (style) {
+        const tile = { tile: base.key, modifiers: [style] };
+        const label = describeTileSpec(tile) ?? base.label;
+        entry = { ...base, tile, label, searchText: `${base.key} ${label}` };
+      }
+    }
     if (!matchesQuery(entry, options.query)) continue;
     const sectionTiles = bySection.get(entry.sectionKey);
     if (sectionTiles) sectionTiles.push(entry);
