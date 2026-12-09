@@ -11,6 +11,7 @@ import {
   encodeMapJsonToBytes,
   parseMapJson,
   type MapJson,
+  type TileSpecJson,
 } from "./mapCodec.js";
 
 export type WarnFn = (msg: string) => void;
@@ -423,6 +424,43 @@ function maybeEncodeText(value: string | undefined): Uint8Array | null {
   return value === undefined ? null : encodeNullTerminatedCp1252(value);
 }
 
+function isHintCell(cell: TileSpecJson): boolean {
+  if (typeof cell === "string") return cell === "CLUE";
+  return cell.tile === "CLUE" || (cell.lower !== undefined && isHintCell(cell.lower));
+}
+
+function formatHintNote(note: string, map: MapJson | undefined): string {
+  const marker = "[CLUE]";
+  const lines = stripTrailingNulls(note).split(/\r\n|[\r\n]/);
+  const formatted: string[] = [];
+  let markers = 0;
+  let lastMarker = -1;
+  for (const line of lines) {
+    const match = /^[ \t]*\[CLUE\][ \t]*(.*)$/i.exec(line);
+    if (match) {
+      markers++;
+      lastMarker = formatted.length;
+      formatted.push(marker);
+      if (match[1]) formatted.push(match[1]);
+    } else {
+      formatted.push(line);
+    }
+  }
+  if (lastMarker < 0) return note;
+
+  let end = lastMarker + 1;
+  while (end < formatted.length && !/^[ \t]*\[(?:COM|JETLIFE)\]/.test(formatted[end]!)) end++;
+  // Leave blank lines and subsequent directives on the far side of the closing marker.
+  let insertion = end;
+  while (insertion > lastMarker + 1 && !formatted[insertion - 1]!.trim()) insertion--;
+  if (insertion > lastMarker + 1) {
+    // A complete hint list can have free-form author notes after its closing marker.
+    const hintCells = map?.tiles.filter(isHintCell).length ?? 0;
+    if (hintCells === 0 || markers <= hintCells) formatted.splice(insertion, 0, marker);
+  }
+  return formatted.join("\r\n");
+}
+
 function resolveKnownSectionPayload(
   doc: C2mJsonV1,
   tag: string,
@@ -636,6 +674,9 @@ export function encodeC2mFromJsonV1(doc: C2mJsonV1): Uint8Array {
   if (doc.schema !== "c2mTools.c2m.json.v1") {
     throw new Error(`Unsupported schema: ${doc.schema}`);
   }
+
+  if (doc.clue !== undefined) doc = { ...doc, clue: doc.clue.replace(/\r\n|[\r\n]/g, "\r\n") };
+  if (doc.note !== undefined) doc = { ...doc, note: formatHintNote(doc.note, doc.map) };
 
   // If sections are present (decoder always provides them), re-emit using original order/payloads
   // for byte-identical round-trip unless fields actually changed.

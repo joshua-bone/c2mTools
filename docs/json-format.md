@@ -53,6 +53,7 @@ This project represents `.c2m` files as JSON in a way that supports:
 ### Notes
 
 - Text chunks are represented as strings (decoded from windows-1252).
+- Saving writes hint text with CRLF line endings. In a `note`, put each tile's hint after its own `[CLUE]` line in map reading order. The writer supplies a missing closing `[CLUE]` line.
 - `key` and `replay` remain base64 blobs (raw bytes).
 - `sections[]` is an ordered list of _all_ chunks (tag + payload bytes).
   - It enables byte-identical output when semantically unchanged.
