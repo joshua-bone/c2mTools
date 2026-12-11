@@ -13,7 +13,10 @@ import type {
   TrackActive,
   TrackPiece,
 } from "../../../src/c2m/mapCodec.js";
-import { resolveLogicGateWireDirections } from "../../../src/c2m/mapCodec.js";
+import {
+  hasImplicitWireConnections,
+  resolveLogicGateWireDirections,
+} from "../../../src/c2m/mapCodec.js";
 import { pointToIndex, type GridPoint } from "./boardGeometry.js";
 import { describeTileSpec } from "./tileDisplay.js";
 
@@ -209,7 +212,7 @@ export function tileSupportsModifierKind(
 ): boolean {
   switch (kind) {
     case "WIRES":
-      return tile.tile === "LOGIC_GATE" ? false : tileAllowsWires(tile);
+      return !hasImplicitWireConnections(tile.tile) && tileAllowsWires(tile);
     case "TRACKS":
       return tile.tile === "RAILROAD_TRACK";
     case "CLONE_ARROWS":

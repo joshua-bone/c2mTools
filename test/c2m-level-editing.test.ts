@@ -467,6 +467,33 @@ describe("c2m level editing", () => {
     });
   });
 
+  it.each(["PURPLE_TOGGLE_WALL", "PURPLE_TOGGLE_FLOOR"])(
+    "ends a wire beside %s in either drag direction",
+    (tile) => {
+      const gate = { x: 1, y: 2 };
+      const floor = { x: 2, y: 2 };
+      const map = withTile(createMap(), gate, tile);
+      expect(placeWireNode(map, gate)).toBe(map);
+      for (const [from, to] of [
+        [floor, gate],
+        [gate, floor],
+      ] as const) {
+        const wired = connectWirePoints(map, from, to);
+        expect(wired.tiles[pointToIndex(gate, map)]).toBe(tile);
+        expect(wired.tiles[pointToIndex(floor, map)]).toEqual({
+          tile: "FLOOR",
+          modifiers: [{ kind: "WIRES", wires: ["W"], tunnels: [] }],
+        });
+        const erased = disconnectWirePoints(wired, from, to);
+        expect(erased.tiles[pointToIndex(gate, map)]).toBe(tile);
+        expect(erased.tiles[pointToIndex(floor, map)]).toEqual({
+          tile: "FLOOR",
+          modifiers: [{ kind: "WIRES", wires: [], tunnels: [] }],
+        });
+      }
+    },
+  );
+
   it("rejects wire connections that violate logic-gate direction rules", () => {
     const map = withTile(
       createMap(),

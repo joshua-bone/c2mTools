@@ -972,13 +972,18 @@ function toObj(spec: TileSpecJson): TileSpecObjJson {
   return spec;
 }
 
+// These tiles accept a wire from a neighbor, but have no wire node of their own.
+export function hasImplicitWireConnections(tile: string): boolean {
+  return tile === "LOGIC_GATE" || tile === "PURPLE_TOGGLE_FLOOR" || tile === "PURPLE_TOGGLE_WALL";
+}
+
 function encodeTileSpec(w: BinaryWriter, spec: TileSpecJson): void {
   const obj = toObj(spec);
   const tileId = tileIdFromName(obj.tile);
   assertU8(tileId, "tile id");
 
   const mods = [...(obj.modifiers ?? [])].filter(
-    (modifier) => !(tileId === TILE_LOGIC_GATE && modifier.kind === "WIRES"),
+    (modifier) => !(hasImplicitWireConnections(obj.tile) && modifier.kind === "WIRES"),
   );
   mods.sort((a, b) => modifierKindOrder(a.kind) - modifierKindOrder(b.kind));
 

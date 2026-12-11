@@ -25,6 +25,18 @@ function logicGateWires(
 }
 
 describe("empty wire nodes", () => {
+  it.each([0x72, 0x73])("removes legacy wire nodes on purple tile %i when saving", (id) => {
+    const bytes = Uint8Array.of(2, 1, 0x76, 0x02, id, 0x76, 0x0d, 0x01);
+    expect([...encodeMapJsonToBytes(decodeMapBytesToJson(bytes))]).toEqual([
+      2,
+      1,
+      id,
+      0x76,
+      0x0d,
+      0x01,
+    ]);
+  });
+
   it("round-trips explicit empty wire modifiers", () => {
     const map = {
       width: 1,

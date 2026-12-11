@@ -491,7 +491,7 @@ function buildNextCellAtIndex(
 }
 
 function withWireModifier(tile: TileSpecObjJson): TileSpecObjJson {
-  if (tile.tile === "LOGIC_GATE") return tile;
+  if (!tileSupportsModifierKind(tile, "WIRES")) return tile;
 
   const existing = getTileModifier(tile, "WIRES");
   const requiredWires = resolveRequiredWireDirections(tile);
@@ -536,7 +536,7 @@ function sortDirs(dirs: ReadonlyArray<Dir>): Dir[] {
 }
 
 function addWireDir(tile: TileSpecObjJson, dir: Dir): TileSpecObjJson {
-  if (tile.tile === "LOGIC_GATE") return tile;
+  if (!tileSupportsModifierKind(tile, "WIRES")) return tile;
 
   const nextTile = withWireModifier(tile);
   const modifier = getTileModifier(nextTile, "WIRES");
@@ -557,7 +557,7 @@ export function placeWireNode(map: MapJson, point: GridPoint): MapJson {
 
   return buildNextCellAtIndex(map, pointToIndex(point, map), (cell) => {
     const layers = flattenCellLayers(cell);
-    if (resolveWireableDirections(layers.terrain).length === 0) return cell;
+    if (!tileSupportsModifierKind(layers.terrain, "WIRES")) return cell;
 
     return buildCellFromLayers({
       ...layers,
@@ -604,7 +604,7 @@ export function connectWirePoints(map: MapJson, from: GridPoint, to: GridPoint):
 }
 
 function removeWireDir(tile: TileSpecObjJson, dir: Dir): TileSpecObjJson {
-  if (tile.tile === "LOGIC_GATE") return tile;
+  if (!tileSupportsModifierKind(tile, "WIRES")) return tile;
 
   const modifier = getTileModifier(tile, "WIRES");
   if (!modifier) return tile;
